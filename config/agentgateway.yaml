@@ -1,0 +1,115 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+#
+# agentgateway v1.5.0 standalone: API-key-scoped budgets and model allowlists.
+#
+# Budgets are persisted, so they need hybrid storage backed by a database.
+# File-mode storage (the default) will reject this config.
+
+config:
+  # Bind the admin interface to all interfaces so the budget status API is
+  # reachable from outside the container. Local demo only.
+  adminAddr: 0.0.0.0:15000
+  database:
+    url: "sqlite://./data/agentgateway.db?mode=rwc"
+  storage:
+    mode: hybrid
+
+  # USD budgets need a price for every model that gets charged. Without a
+  # catalog entry the request still succeeds, it just never charges the budget.
+  modelCatalog:
+  - inline:
+      providers:
+        demo:
+          models:
+            gpt-4o-mini:
+              rates:
+                input: "0.150"
+                output: "0.600"
+            gpt-4o:
+              rates:
+                input: "2.50"
+                output: "10.00"
+            o4-mini:
+              rates:
+                input: "1.10"
+                output: "4.40"
+
+gateways:
+  default:
+    port: 3300
+    listeners:
+    - name: llm
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+
+        # Research: one cheap model, capped in tokens, hard stop.
+        - key: sk-demo-research
+          metadata:
+            name: research
+            team: research
+          allowedModels: ["gpt-4o-mini"]
+          budgets:
+          - name: hourly-tokens
+            limit: { unit: Tokens, amount: 5000 }
+            window: { rolling: 1h }
+            onBudgetExceeded: Block
+
+        # Platform: every model, capped in dollars, hard stop.
+        - key: sk-demo-platform
+          metadata:
+            name: platform
+            team: platform
+          budgets:
+          - name: daily-usd
+            limit: { unit: USD, amount: 0.01 }
+            window: { rolling: 24h }
+            onBudgetExceeded: Block
+
+        # Observer: prefix match on the allowlist, and an audit-only budget
+        # that records the overage without failing the request.
+        - key: sk-demo-observer
+          metadata:
+            name: observer
+            team: research
+          allowedModels: ["gpt-4o*"]
+          budgets:
+          - name: hourly-tokens
+            limit: { unit: Tokens, amount: 3000 }
+            window: { rolling: 1h }
+            onBudgetExceeded: Audit
+
+        # Locked: an empty allowlist denies every model. Useful for a key that
+        # is provisioned but not yet approved for any model.
+        - key: sk-demo-locked
+          metadata:
+            name: locked
+            team: contractors
+          allowedModels: []
+
+llm:
+  gateways: default/llm
+  providers:
+  - name: demo
+    provider:
+      custom:
+        # providerOverride makes cost resolve under the "demo" catalog key.
+        providerOverride: demo
+        formats:
+        - type: completions
+    params:
+      baseUrl: $MOCK_LLM_URL
+  models:
+  - name: gpt-4o-mini
+    provider:
+      reference: demo
+  - name: gpt-4o
+    provider:
+      reference: demo
+  - name: o4-mini
+    provider:
+      reference: demo

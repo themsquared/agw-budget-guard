@@ -1,0 +1,23 @@
+services:
+  mock-llm:
+    build: ./mock-llm
+    environment:
+      MOCK_PORT: "8088"
+      # Every completion reports exactly 1000 tokens, so budget math is exact.
+      MOCK_PROMPT_TOKENS: "800"
+      MOCK_COMPLETION_TOKENS: "200"
+
+  agentgateway:
+    image: cr.agentgateway.dev/agentgateway:v1.5.0
+    depends_on:
+      - mock-llm
+    environment:
+      MOCK_LLM_URL: http://mock-llm:8088
+    command: ["-f", "/config/agentgateway.yaml"]
+    working_dir: /work
+    volumes:
+      - ./config:/config:ro
+      - ./data:/work/data
+    ports:
+      - "3300:3300"   # LLM traffic
+      - "15000:15000" # admin + UI + /api/budgets/status
