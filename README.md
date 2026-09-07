@@ -1,5 +1,7 @@
 # agw-budget-guard
 
+> 📖 **Read the write-up:** [agentgateway v1.5.0: Per-Key LLM Budgets That Return 429](https://webofmike.com/agentgateway-per-key-llm-budgets/)
+
 A runnable demo of the two API-key controls that landed in [agentgateway](https://agentgateway.dev) v1.5.0: **per-key spend budgets** that return a hard 429, and **per-key model allowlists** that refuse models a key was never approved for.
 
 Everything runs locally against a mock LLM that reports exactly 1000 tokens per call, so the budget arithmetic is provable instead of approximate. No provider API key, no cluster, no network egress.
